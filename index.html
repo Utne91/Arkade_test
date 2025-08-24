@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="no">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Arcade – Fargeblink · Reaksjonsjakt · Snake · Perfect Timing</title>
+  <style>
+    :root{
+      --bg:#0f1225; --panel:#141935; --card:#1b1f3a; --accent:#66e3ff;
+      --ok:#72ff9c; --warn:#ffd166; --bad:#ff6b6b; --muted:#9aa3b2;
+      --board:#101637; --board2:#0f1434;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%; overscroll-behavior:none;}
+    body{
+      margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;
+      background: radial-gradient(60% 60% at 50% 20%, #1a2040 0%, #0b0e1e 60%, #070914 100%), var(--bg);
+      color:#fff; display:flex; align-items:center; justify-content:center; padding:16px;
+    }
+    .wrap{width:min(1100px, 100%);}  
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)); border:1px solid rgba(255,255,255,0.12); border-radius:20px; padding:20px; box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    h1{margin:0 0 8px; font-size:clamp(22px,4vw,34px)}
+    p.top{margin:0 0 16px; color:var(--muted)}
+    .grid{display:grid; grid-template-columns:1fr; gap:16px}
+    .row{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+    .controls{display:flex; gap:10px; flex-wrap:wrap}
+    button{border:1px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.06); color:#fff; padding:10px 14px; border-radius:12px; font-size:15px; cursor:pointer; transition:.15s transform ease, .15s background ease}
+    button:hover{transform:translateY(-1px); background:rgba(255,255,255,0.12)}
+    button.primary{background:linear-gradient(180deg, #38a6ff, #2a7bff); border-color:rgba(0,0,0,.2)}
+    .stats{display:grid; grid-template-columns:repeat(4, minmax(120px,1fr)); gap:12px}
+    .stat{background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:10px}
+    .stat .label{color:var(--muted); font-size:12px}
+    .stat .value{font-size:22px; font-weight:800}
+    .hint{color:var(--muted); font-size:13px}
+    .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono" , monospace; background:#0c0f20; border:1px solid rgba(255,255,255,0.2); padding:2px 6px; border-radius:6px}
+
+    /* Screens */
+    .screen{display:none}
+    .screen.active{display:grid}
+    .board{position:relative; border-radius:16px; overflow:hidden; height:420px; background:var(--board); border:1px solid rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:center}
+
+    /* Menu */
+    .menu{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px}
+    .tile{background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); border-radius:16px; padding:16px; cursor:pointer; transition:.15s transform ease, .15s background ease}
+    .tile:hover{transform:translateY(-2px); background:rgba(255,255,255,0.09)}
+    .tile h3{margin:0 0 6px}
+    .tile p{margin:0; color:var(--muted); font-size:14px}
+
+    /* ===== FARGEBLINK ===== */
+    .fb-board{display:grid; grid-template-columns:repeat(2,1fr); grid-template-rows:repeat(2,1fr); gap:14px; width:100%; height:100%; padding:16px}
+    .fb-cell{border-radius:14px; border:1px solid rgba(255,255,255,.12); position:relative; user-select:none; cursor:pointer}
+    .fb-cell[data-color="blue"]{background:#1e2a6b}
+    .fb-cell[data-color="green"]{background:#1a5b35}
+    .fb-cell[data-color="red"]{background:#6b1e2a}
+    .fb-cell[data-color="yellow"]{background:#6b5e1e}
+    .fb-cell.active{box-shadow:0 0 0 4px rgba(255,255,255,.25) inset, 0 0 20px rgba(255,255,255,.25)}
+    .fb-center{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:clamp(18px,4vw,34px); color:#fff; text-shadow:0 2px 6px rgba(0,0,0,.5)}
+    .fb-count{position:absolute; inset:0; display:none; align-items:center; justify-content:center; z-index:2}
+    .fb-count .n{font-weight:900; font-size:clamp(28px, 7vw, 64px); padding:8px 14px; border-radius:12px;
+                 background:rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.22); text-shadow:0 2px 10px rgba(0,0,0,.6)}
+    .fb-cell.pulse{animation:fbpulse 0.7s ease-in-out 2}
+    @keyframes fbpulse { 0%{transform:scale(1)} 50%{transform:scale(1.03)} 100%{transform:scale(1)} }
+
+    /* ===== AIM ===== */
+    .aim-target{position:absolute; width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; user-select:none; background:#ff6b6b; box-shadow:0 0 0 5px rgba(0,0,0,.25) inset}
+
+    /* ===== SNAKE ===== */
+    .sn_canvasWrap{position:relative; border-radius:12px; overflow:hidden; background:#0f1434; border:1px solid rgba(255,255,255,.1); width:100%; max-width:360px; margin:0 auto;}
+    #sn_cv{width:100%; height:auto; display:block; image-rendering:pixelated}
+    .sn_overlay{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none}
+    .sn_msg{font-weight:900; font-size:clamp(16px, 4.5vw, 24px); padding:6px 10px; border-radius:10px;
+            background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.18); text-shadow:0 2px 10px rgba(0,0,0,.5);}
+    .sn_dpad{display:grid; grid-template-columns:46px 46px 46px; grid-template-rows:46px 46px 46px; gap:6px; justify-content:center; touch-action:none}
+    .sn_dpad button{width:46px; height:46px; font-size:18px; border-radius:10px; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color: transparent; touch-action:manipulation}
+    .sn_modal{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(6,8,18,.82); z-index:10}
+    .sn_box{background:#0c142e; border:1px solid rgba(255,255,255,.18); border-radius:12px; padding:12px; width:min(420px, 92%);}
+    .sn_opt{display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:13px}
+
+    /* ===== PERFECT TIMING ===== */
+    .tim-board{position:relative; border-radius:16px; overflow:hidden; height:420px; background:var(--board); border:1px solid rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:center}
+    .tim_canvas{width:360px; height:360px; max-width:90vw; max-height:70vh; touch-action:manipulation}
+    .tim-count{position:absolute; inset:0; display:none; align-items:center; justify-content:center; z-index:2}
+    .tim-count .n{font-weight:900; font-size:clamp(28px, 7vw, 64px); padding:8px 14px; border-radius:12px;
+                  background:rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.22); text-shadow:0 2px 10px rgba(0,0,0,.6)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Arcade 🎮</h1>
+      <p class="top">Velg spill. Alt fungerer offline.</p>
+
+      <!-- ========== MENU ========== -->
+      <div id="screen-menu" class="grid screen active">
+        <div class="menu">
+          <div class="tile" data-open="fargeblink">
+            <h3>🟦🟩🟥🟨 Fargeblink</h3>
+            <p>Refleks – én feil = ute.</p>
+          </div>
+          <div class="tile" data-open="aim">
+            <h3>🎯 Reaksjonsjakt</h3>
+            <p>10 runder, best og snitt.</p>
+          </div>
+          <div class="tile" data-open="snake">
+            <h3>🐍 Snake (kompakt)</h3>
+            <p>Spis prikkene. 20×20.</p>
+          </div>
+          <div class="tile" data-open="timing">
+            <h3>⏱️ Perfect Timing</h3>
+            <p>Trykk når ringen er i grønn sone.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== FARGEBLINK ========== -->
+      <div id="screen-fargeblink" class="grid screen">
+        <div class="board">
+          <div class="fb-board" id="fbBoard">
+            <div class="fb-cell" data-key="arrowup" data-color="blue"><div class="fb-center">↑</div></div>
+            <div class="fb-cell" data-key="arrowright" data-color="green"><div class="fb-center">→</div></div>
+            <div class="fb-cell" data-key="arrowleft" data-color="red"><div class="fb-center">←</div></div>
+            <div class="fb-cell" data-key="arrowdown" data-color="yellow"><div class="fb-center">↓</div></div>
+            <div class="fb-count" id="fbCount"><div class="n" id="fbCountN">3</div></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="controls">
+            <button class="primary" id="fbStart">Start</button>
+            <button id="fbReset">Nullstill</button>
+            <button id="fbResetHS">Nullstill highscore (PIN)</button>
+            <button id="backFB">Til meny</button>
+          </div>
+          <div class="hint">Regler: Vent til rute blinker. Trykk riktig rute/retning. <strong>Én feil = slutt.</strong> Piltaster eller trykk.</div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="label">Riktig på rad</div><div class="value" id="fbScore">0</div></div>
+          <div class="stat"><div class="label">Beste</div><div class="value" id="fbBest">–</div></div>
+          <div class="stat"><div class="label">Blink-tid</div><div class="value" id="fbTempo">–</div></div>
+          <div class="stat"><div class="label">Status</div><div class="value" id="fbStatus">Klar</div></div>
+        </div>
+      </div>
+
+      <!-- ========== AIM ========== -->
+      <div id="screen-aim" class="grid screen">
+        <div class="board" id="aimBoard"></div>
+        <div class="row">
+          <div class="controls">
+            <button class="primary" id="aimStart">Start 10 runder</button>
+            <button id="aimDownload" disabled>Last ned CSV</button>
+            <button id="aimReset">Nullstill</button>
+            <button id="aimResetHS">Nullstill highscore (PIN)</button>
+            <button id="backAim">Til meny</button>
+          </div>
+          <div class="hint">Klikk målet så raskt som mulig når det dukker opp.</div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="label">Runde</div><div class="value" id="aimRound">0 / 10</div></div>
+          <div class="stat"><div class="label">Beste reaksjon</div><div class="value" id="aimBest">–</div></div>
+          <div class="stat"><div class="label">Snitt</div><div class="value" id="aimAvg">–</div></div>
+          <div class="stat"><div class="label">Bom</div><div class="value" id="aimMiss">0</div></div>
+        </div>
+      </div>
+
+      <!-- ========== SNAKE ========== -->
+      <div id="screen-snake" class="grid screen">
+        <div class="sn_canvasWrap">
+          <canvas id="sn_cv" width="320" height="320"></canvas>
+          <div class="sn_overlay"><div class="sn_msg" id="sn_overlayMsg">Trykk START</div></div>
+        </div>
+        <div class="row">
+          <div class="controls">
+            <button class="primary" id="sn_startBtn">Start</button>
+            <button id="sn_pauseBtn" disabled>Pause</button>
+            <button id="sn_resetBtn">Nullstill</button>
+            <button id="sn_speedBtn">Fart: Normal</button>
+            <button id="sn_resetHSBtn">Nullstill highscore (PIN)</button>
+            <button id="backSnake">Til meny</button>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="label">Poeng</div><div class="value" id="sn_score">0</div></div>
+          <div class="stat"><div class="label">Lengde</div><div class="value" id="sn_len">3</div></div>
+          <div class="stat"><div class="label">Beste (lokalt)</div><div class="value" id="sn_best">–</div></div>
+          <div class="stat"><div class="label">Vegger</div><div class="value" id="sn_walls">AV</div></div>
+          <div class="stat"><div class="label">Fart</div><div class="value" id="sn_speed">Normal</div></div>
+        </div>
+        <div class="sn_dpad" aria-label="Berøringskontroller">
+          <div></div><button id="sn_up">⬆</button><div></div>
+          <button id="sn_left">⬅</button><div></div><button id="sn_right">➡</button>
+          <div></div><button id="sn_down">⬇</button><div></div>
+        </div>
+      </div>
+
+      <!-- ========== PERFECT TIMING (Endless) ========== -->
+      <div id="screen-timing" class="grid screen">
+        <div class="tim-board">
+          <canvas id="tim_cv" width="400" height="400" class="tim_canvas" aria-label="Spillflaten"></canvas>
+          <div class="tim-count" id="timCount"><div class="n" id="timCountN">3</div></div>
+        </div>
+        <div class="row">
+          <div class="controls">
+            <button class="primary" id="timStart">Start</button>
+            <button id="timReset">Nullstill</button>
+            <button id="timResetHS">Nullstill highscore (PIN)</button>
+            <button id="backTiming">Til meny</button>
+          </div>
+          <div class="hint">Spill til første bom. Ett trykk per forsøk. Trykk i <strong>grønn sone</strong>. Mellomrom fungerer også.</div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="label">Riktig på rad</div><div class="value" id="timRound">0</div></div>
+          <div class="stat"><div class="label">Poeng</div><div class="value" id="timScore">0</div></div>
+          <div class="stat"><div class="label">Streak</div><div class="value" id="timStreak">0</div></div>
+          <div class="stat"><div class="label">Beste</div><div class="value" id="timBest">–</div></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+<!-- Snake startmodal (plassert til slutt i body, ikke inni andre skjermer) -->
+<div class="sn_modal" id="sn_startModal">
+  <div class="sn_box">
+    <h2>Velg før start</h2>
+    <label class="sn_opt"><input type="radio" name="sn_walls" value="off" checked> Vegger: AV (går gjennom kanten)</label>
+    <label class="sn_opt"><input type="radio" name="sn_walls" value="on"> Vegger: PÅ (krasj i veggen = game over)</label>
+    <div class="row" style="justify-content:flex-end; gap:8px;">
+      <button id="sn_modalCancel">Lukk</button>
+      <button class="primary" id="sn_modalStart">Start spill</button>
+    </div>
+  </div>
+<script>
+(() => {
+  // ===== Global PIN =====
+  window.ARCADE_PIN = '1234';
+
+  // ===== Helpers =====
+  const qs = (s, r=document) => r.querySelector(s);
+  const qsa = (s, r=document) => Array.from(r.querySelectorAll(s));
+
+  function showScreen(id){
+    qsa('.screen').forEach(sc => sc.classList.remove('active'));
+    qs('#screen-'+id).classList.add('active');
+  }
+  // Menu tiles
+  qsa('.tile').forEach(t => t.addEventListener('click', () => showScreen(t.dataset.open)));
+  // Back buttons
+  qs('#backFB').addEventListener('click', ()=>showScreen('menu'));
+  qs('#backAim').addEventListener('click', ()=>showScreen('menu'));
+  qs('#backSnake').addEventListener('click', ()=>showScreen('menu'));
+  qs('#backTiming').addEventListener('click', ()=>showScreen('menu'));
+
+  // ===== FARGEBLINK =====
+  const fb = {
+    board: qs('#fbBoard'),
+    start: qs('#fbStart'),
+    reset: qs('#fbReset'),
+    resetHS: qs('#fbResetHS'),
+    scoreEl: qs('#fbScore'),
+    bestEl: qs('#fbBest'),
+    tempoEl: qs('#fbTempo'),
+    statusEl: qs('#fbStatus'),
+    countWrap: qs('#fbCount'),
+    countN: qs('#fbCountN'),
+    playing:false, allow:false, score:0,
+    best: Number(localStorage.getItem('fb_best')||0),
+    blinkMs: 1000, activeCell: null, timeoutId:null,
+    minRT: 120, deadTime: 50, lastDown: 0, readyTs: 0
+  };
+  if(fb.best>0) fb.bestEl.textContent = String(fb.best);
+
+  const fbCells = qsa('.fb-cell');
+  const keyToCell = {
+    'arrowup': fbCells[0],
+    'arrowright': fbCells[1],
+    'arrowleft': fbCells[2],
+    'arrowdown': fbCells[3],
+  };
+  function fb_setActive(cell, on){ cell.classList.toggle('active', !!on); }
+  function fb_pulse(cell, ms){ cell.classList.add('pulse'); fb_setActive(cell,true); setTimeout(()=>{ fb_setActive(cell,false); cell.classList.remove('pulse'); }, ms); }
+  function fb_setTempo(ms){ fb.blinkMs = ms; fb.tempoEl.textContent = Math.round(ms)+' ms'; }
+  function fb_status(s){ fb.statusEl.textContent = s; }
+  
+  function fb_difficultyFor(score){
+    // Raskere tidligere: knepp ca. hver 12–20 riktige.
+    if(score < 10) return 900;   // myk start
+    if(score < 20) return 780;
+    if(score < 30) return 700;
+    if(score < 40) return 620;
+    if(score < 50) return 560;
+    if(score < 60) return 500;
+    if(score < 80) return 440;
+    if(score < 100) return 380;
+    if(score < 120) return 340;
+    if(score < 150) return 300;
+    return 260; // 150+
+  }
+
+  function fb_countdown(seq=['3','2','1','KJØR']){
+    return new Promise(async resolve => {
+      fb.countWrap.style.display='flex';
+      for(const s of seq){ fb.countN.textContent = s; await new Promise(r=>setTimeout(r, 1000)); }
+      fb.countWrap.style.display='none'; resolve();
+    });
+  }
+  function fb_next(){
+    if(!fb.playing) return;
+    fb.allow=false;
+    fb_status('Venter…');
+    clearTimeout(fb.timeoutId);
+    const delay = 600 + Math.random()*1300;
+    fb.timeoutId = setTimeout(()=>{
+      fb.activeCell = fbCells[Math.floor(Math.random()*fbCells.length)];
+      fb_setTempo(fb_difficultyFor(fb.score));
+      const pulseDur = Math.max(220, fb.blinkMs*0.7);
+      fb.readyTs = performance.now();
+      fb_pulse(fb.activeCell, pulseDur);
+      fb.allow = true;
+      fb_status('Trykk riktig!');
+      fb.timeoutId = setTimeout(()=>{ if(fb.allow) fb_fail('Tidsbruk'); }, fb.blinkMs*1.5);
+    }, delay);
+  }
+  function fb_ok(){
+    fb.score++; fb.scoreEl.textContent = String(fb.score);
+    if(fb.score>fb.best){ fb.best=fb.score; localStorage.setItem('fb_best', String(fb.best)); fb.bestEl.textContent=String(fb.best); }
+    fb_next();
+  }
+  function fb_fail(reason='Feil'){
+    fb.playing=false; fb.allow=false; clearTimeout(fb.timeoutId);
+    fb_status('Game over');
+    alert(`${reason}! Riktig på rad: ${fb.score}`);
+  }
+  fb.board.addEventListener('pointerdown', ()=>{ fb.lastDown = performance.now(); }, {passive:true});
+  fbCells.forEach(cell=>{
+    cell.addEventListener('click', ()=>{
+      if(!fb.playing || !fb.allow) return;
+      const now = performance.now();
+      const rt = now - fb.readyTs;
+      if(rt < fb.minRT || (fb.lastDown && fb.lastDown < fb.readyTs && now - fb.lastDown < fb.deadTime)){
+        fb_fail('For rask/ugyldig'); return;
+      }
+      fb.allow=false;
+      if(cell===fb.activeCell) fb_ok(); else fb_fail('Feil rute');
+    });
+  });
+  window.addEventListener('keydown', (e)=>{
+    if(!qs('#screen-fargeblink').classList.contains('active')) return;
+    const key = e.key.toLowerCase();
+    if(['arrowup','arrowdown','arrowleft','arrowright'].includes(key)) e.preventDefault();
+    const cell = keyToCell[key]; if(!cell) return;
+    if(!fb.playing || !fb.allow) return;
+    const now = performance.now(); const rt = now - fb.readyTs;
+    if(rt < fb.minRT){ fb_fail('For rask/ugyldig'); return; }
+    fb.allow=false; if(cell===fb.activeCell) fb_ok(); else fb_fail('Feil tast');
+  }, {passive:false});
+
+  fb.start.addEventListener('click', async ()=>{
+    if(fb.playing) return;
+    fb.score=0; fb.scoreEl.textContent='0'; fb_status('Klar');
+    await fb_countdown(); fb.playing=true; fb_next();
+  });
+  fb.reset.addEventListener('click', ()=>{ fb.playing=false; fb.allow=false; clearTimeout(fb.timeoutId); fb.score=0; fb.scoreEl.textContent='0'; fb_status('Klar'); });
+  fb.resetHS.addEventListener('click', ()=>{ const p=prompt('Lærer-PIN?'); if(p===window.ARCADE_PIN){ localStorage.removeItem('fb_best'); fb.best=0; fb.bestEl.textContent='–'; alert('Highscore nullstilt.'); } else if(p!==null){ alert('Feil PIN'); } });
+
+  // ===== AIM =====
+  const aim = {
+    board: qs('#aimBoard'),
+    start: qs('#aimStart'),
+    dl: qs('#aimDownload'),
+    reset: qs('#aimReset'),
+    resetHS: qs('#aimResetHS'),
+    roundEl: qs('#aimRound'), bestEl: qs('#aimBest'), avgEl: qs('#aimAvg'), missEl: qs('#aimMiss'),
+    target: null, round:0, times:[], misses:0, running:false, best: Number(localStorage.getItem('aim_best')||0),
+    minRT: 120
+  };
+  if(aim.best>0) aim.bestEl.textContent = Math.round(aim.best)+' ms';
+  function aim_clear(){ aim.board.innerHTML=''; aim.target=null; }
+  function aim_place(){
+    const t = document.createElement('div'); t.className='aim-target';
+    const size=56; const x = Math.random()*(aim.board.clientWidth-size); const y = Math.random()*(aim.board.clientHeight-size);
+    t.style.left=x+'px'; t.style.top=y+'px';
+    t.addEventListener('click', ()=>{
+      const rt = performance.now()-aim._ts; if(rt<aim.minRT){ aim_next(); return; }
+      aim.times.push(rt);
+      if(aim.best===0 || rt<aim.best){ aim.best=rt; localStorage.setItem('aim_best', String(rt)); aim.bestEl.textContent=Math.round(rt)+' ms'; }
+      aim_next();
+    }, {once:true});
+    aim.board.appendChild(t); aim.target=t; aim._ts = performance.now();
+  }
+  function aim_next(){
+    aim_clear(); if(aim.round>=10){ aim_finish(); return; }
+    aim.round++; aim.roundEl.textContent = aim.round+' / 10';
+    setTimeout(aim_place, 600 + Math.random()*1600);
+  }
+  function aim_finish(){
+    aim.running=false; const avg = aim.times.length? (aim.times.reduce((a,b)=>a+b,0)/aim.times.length):0;
+    aim.avgEl.textContent = avg? Math.round(avg)+' ms':'–'; aim.dl.disabled = !aim.times.length;
+    alert('Ferdig! Runder: '+aim.times.length+' | Snitt: '+(avg?Math.round(avg)+' ms':'–'));
+  }
+  aim.start.addEventListener('click', ()=>{ if(aim.running) return; aim.running=true; aim.round=0; aim.times=[]; aim.misses=0; aim.missEl.textContent='0'; aim.roundEl.textContent='0 / 10'; aim.avgEl.textContent='–'; aim_clear(); aim_next(); });
+  aim.reset.addEventListener('click', ()=>{ aim.running=false; aim.round=0; aim.times=[]; aim.misses=0; aim_clear(); aim.roundEl.textContent='0 / 10'; aim.avgEl.textContent='–'; });
+  aim.board.addEventListener('click', (e)=>{ if(!aim.running) return; if(e.target===aim.board){ aim.misses++; aim.missEl.textContent=String(aim.misses);} });
+  aim.dl.addEventListener('click', ()=>{ const rows=['runde,reaksjon_ms', ...aim.times.map((t,i)=>`${i+1},${Math.round(t)}`)]; const blob=new Blob([rows.join('\\n')],{type:'text/csv'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='reaksjonsjakt.csv'; a.click(); URL.revokeObjectURL(url); });
+  aim.resetHS.addEventListener('click', ()=>{ const p=prompt('Lærer-PIN?'); if(p===window.ARCADE_PIN){ localStorage.removeItem('aim_best'); aim.best=0; aim.bestEl.textContent='–'; alert('Highscore nullstilt.'); } else if(p!==null){ alert('Feil PIN'); } });
+
+  // ===== SNAKE =====
+  const sn = {
+    cv: qs('#sn_cv'), ctx: qs('#sn_cv').getContext('2d'),
+    overlay: qs('#sn_overlayMsg'),
+    startBtn: qs('#sn_startBtn'), pauseBtn: qs('#sn_pauseBtn'),
+    resetBtn: qs('#sn_resetBtn'), speedBtn: qs('#sn_speedBtn'), resetHSBtn: qs('#sn_resetHSBtn'),
+    scoreEl: qs('#sn_score'), lenEl: qs('#sn_len'), bestEl: qs('#sn_best'), wallsEl: qs('#sn_walls'), speedEl: qs('#sn_speed'),
+    up: qs('#sn_up'), down: qs('#sn_down'), left: qs('#sn_left'), right: qs('#sn_right'),
+    running:false, paused:false, walls:false, speedMode:'Normal', score:0, best: Number(localStorage.getItem('snake_best_compact')||0),
+    dir:{x:1,y:0}, nextDir:{x:1,y:0}, snake:[], food:null, gold:null, lastTime:0
+  };
+  if(sn.best>0) sn.bestEl.textContent = String(sn.best);
+  const COLS=20, ROWS=20; const CELL = Math.min(sn.cv.width/COLS, sn.cv.height/ROWS);
+  function sn_msg(t){ sn.overlay.textContent=t; sn.overlay.parentElement.style.display = t?'flex':'none'; }
+  function sn_ui(){ sn.scoreEl.textContent=String(sn.score); sn.lenEl.textContent=String(sn.snake.length); sn.wallsEl.textContent=sn.walls?'PÅ':'AV'; sn.speedEl.textContent=sn.speedMode; sn.speedBtn.textContent='Fart: '+sn.speedMode; }
+  function sn_reset(){ sn.score=0; sn.dir={x:1,y:0}; sn.nextDir={x:1,y:0}; const mx=Math.floor(COLS/2), my=Math.floor(ROWS/2); sn.snake=[{x:mx,y:my},{x:mx-1,y:my},{x:mx-2,y:my}]; sn_food(); sn.gold=null; sn_msg('Trykk START'); sn_ui(); sn_draw(); }
+  function sn_free(){ const occ=new Set(sn.snake.map(s=>s.x+','+s.y)); if(sn.gold) occ.add(sn.gold.x+','+sn.gold.y); const cells=[]; for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){ const k=x+','+y; if(!occ.has(k)) cells.push({x,y}); } return cells; }
+  function sn_food(){ const cells=sn_free(); if(!cells.length){ sn_msg('Du vant!'); sn.running=false; return; } sn.food = cells[Math.floor(Math.random()*cells.length)]; }
+  function sn_gold(){ if(Math.random()<0.12){ const cells=sn_free().filter(c=>!(sn.food && c.x===sn.food.x && c.y===sn.food.y)); if(cells.length) sn.gold={...cells[Math.floor(Math.random()*cells.length)], timeout:performance.now()+8000}; } }
+  function wrap(n,max){ return (n+max)%max; }
+  function sn_draw(){ const ctx=sn.ctx; ctx.fillStyle='#0f1434'; ctx.fillRect(0,0,sn.cv.width,sn.cv.height); for(let y=0;y<ROWS;y++){ for(let x=0;x<COLS;x++){ ctx.fillStyle=((x+y)%2===0)?'#0e1230':'#0c102a'; ctx.fillRect(Math.round(x*CELL), Math.round(y*CELL), Math.ceil(CELL), Math.ceil(CELL)); } } if(sn.food){ ctx.fillStyle='#ff6b6b'; r(Math.round(sn.food.x*CELL), Math.round(sn.food.y*CELL), CELL, CELL, 5);} if(sn.gold){ ctx.fillStyle='#ffd166'; r(Math.round(sn.gold.x*CELL), Math.round(sn.gold.y*CELL), CELL, CELL, 6);} for(let i=sn.snake.length-1;i>=0;i--){ const s=sn.snake[i]; const t=i/sn.snake.length; const col=lerp('#48d487','#72ff9c', t); ctx.fillStyle=col; r(Math.round(s.x*CELL), Math.round(s.y*CELL), CELL, CELL, i===0?7:6);} }
+  function r(x,y,w,h,rad){ const c=sn.ctx; c.beginPath(); c.moveTo(x+rad,y); c.arcTo(x+w,y,x+w,y+h,rad); c.arcTo(x+w,y+h,x,y+h,rad); c.arcTo(x,y+h,x,y,rad); c.arcTo(x,y,x+w,y,rad); c.closePath(); c.fill(); }
+  function lerp(a,b,t){ const pa=parseInt(a.slice(1),16), pb=parseInt(b.slice(1),16); const ar=(pa>>16)&255, ag=(pa>>8)&255, ab=pa&255; const br=(pb>>16)&255, bg=(pb>>8)&255, bb=pb&255; const R=Math.round(ar+(br-ar)*t), G=Math.round(ag+(bg-ag)*t), B=Math.round(ab+(bb-ab)*t); return `rgb(${R},${G},${B})`; }
+  function stepMs(){ let base=130; if(sn.speedMode==='Langsom') base=170; if(sn.speedMode==='Rask') base=100; const accel=2, minStep=60; return Math.max(minStep, base - sn.score*accel); }
+  function tick(now){ if(!sn.running || sn.paused) return; const step=stepMs(); if(now-sn.lastTime<step){ requestAnimationFrame(tick); return;} sn.lastTime=now; sn.dir=sn.nextDir; const head={...sn.snake[0]}; head.x+=sn.dir.x; head.y+=sn.dir.y; if(sn.walls){ if(head.x<0||head.x>=COLS||head.y<0||head.y>=ROWS){ over(); return; } } else { head.x=wrap(head.x,COLS); head.y=wrap(head.y,ROWS);} if(sn.snake.some(s=>s.x===head.x && s.y===head.y)){ over(); return; } sn.snake.unshift(head); if(sn.food && head.x===sn.food.x && head.y===sn.food.y){ sn.score+=1; sn_food(); sn_gold(); } else if(sn.gold && head.x===sn.gold.x && head.y===sn.gold.y){ sn.score+=5; sn.gold=null; } else { sn.snake.pop(); } if(sn.gold && performance.now()>sn.gold.timeout){ sn.gold=null; } if(sn.score>sn.best){ sn.best=sn.score; localStorage.setItem('snake_best_compact', String(sn.best)); } sn.bestEl.textContent=String(sn.best); sn_ui(); sn_draw(); requestAnimationFrame(tick); }
+  function over(){ sn.running=false; sn.paused=false; sn.pauseBtn.disabled=true; sn.startBtn.disabled=false; sn_msg('Game over – poeng: '+sn.score); }
+  function setDir(dx,dy){ if(sn.dir.x===-dx && sn.dir.y===-dy) return; sn.nextDir={x:dx,y:dy}; }
+  window.addEventListener('keydown', (e)=>{ if(!qs('#screen-snake').classList.contains('active')) return; if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault(); const k=e.key.toLowerCase(); if(k==='arrowup'||k==='w') setDir(0,-1); if(k==='arrowdown'||k==='s') setDir(0,1); if(k==='arrowleft'||k==='a') setDir(-1,0); if(k==='arrowright'||k==='d') setDir(1,0); if(k===' '){ if(!sn.running) start(); else togglePause(); } }, {passive:false});
+  document.addEventListener('touchmove', (e)=>{ if(e.target.closest('.sn_dpad')) e.preventDefault(); }, {passive:false});
+  ['up','down','left','right'].forEach(d=>{ qs('#sn_'+d).addEventListener('pointerdown',(e)=>{ e.preventDefault(); },{passive:false}); });
+  qs('#sn_up').addEventListener('click', ()=>setDir(0,-1)); qs('#sn_down').addEventListener('click', ()=>setDir(0,1)); qs('#sn_left').addEventListener('click', ()=>setDir(-1,0)); qs('#sn_right').addEventListener('click', ()=>setDir(1,0));
+  qs('#sn_startBtn').addEventListener('click', ()=>{ const m=qs('#sn_startModal'); if(m) m.style.display='flex'; });
+  const snCancel=qs('#sn_modalCancel'); if(snCancel) snCancel.addEventListener('click', ()=>{ const m=qs('#sn_startModal'); if(m) m.style.display='none'; });
+  const snGo=qs('#sn_modalStart'); if(snGo) snGo.addEventListener('click', ()=>{ const chosen=(document.querySelector('input[name="sn_walls"]:checked')?.value)||'off'; sn.walls=(chosen==='on'); const m=qs('#sn_startModal'); if(m) m.style.display='none'; sn_reset(); start(); });
+  qs('#sn_pauseBtn').addEventListener('click', togglePause);
+  qs('#sn_resetBtn').addEventListener('click', ()=>{ sn_reset(); qs('#sn_startBtn').disabled=false; qs('#sn_pauseBtn').disabled=true; });
+  qs('#sn_speedBtn').addEventListener('click', ()=>{ sn.speedMode=(sn.speedMode==='Normal')?'Rask':(sn.speedMode==='Rask'?'Langsom':'Normal'); sn_ui(); });
+  qs('#sn_resetHSBtn').addEventListener('click', ()=>{ const p=prompt('Lærer-PIN?'); if(p===window.ARCADE_PIN){ localStorage.removeItem('snake_best_compact'); sn.best=0; sn.bestEl.textContent='–'; alert('Highscore nullstilt.'); } else if(p!==null){ alert('Feil PIN'); } });
+  function start(){ if(sn.running) return; qs('#sn_startBtn').disabled=true; qs('#sn_pauseBtn').disabled=false; sn_msg(''); sn.running=true; sn.paused=false; sn.lastTime=performance.now(); requestAnimationFrame(tick); }
+  function togglePause(){ if(!sn.running) return; sn.paused=!sn.paused; qs('#sn_pauseBtn').textContent=sn.paused?'Fortsett':'Pause'; sn_msg(sn.paused?'Pause':''); if(!sn.paused){ sn.lastTime=performance.now(); requestAnimationFrame(tick); } }
+  sn_reset();
+
+  // ===== PERFECT TIMING (Endless + countdown) =====
+  const tim = {
+    cv: qs('#tim_cv'), ctx: qs('#tim_cv')?.getContext('2d'),
+    start: qs('#timStart'), reset: qs('#timReset'), resetHS: qs('#timResetHS'), back: qs('#backTiming'),
+    roundEl: qs('#timRound'), scoreEl: qs('#timScore'), streakEl: qs('#timStreak'), bestEl: qs('#timBest'),
+    running:false, clicked:false, round:0, score:0, streak:0, best: Number(localStorage.getItem('timing_best')||0),
+    zoneWidth: 60, speed: 160, minRT:120, startTs:0, _r:0,_r1:0,_r2:0
+  };
+  if(tim.best>0) tim.bestEl.textContent = String(tim.best);
+  const timCount = document.getElementById('timCount'); const timCountN = document.getElementById('timCountN');
+  function timingCountdown(seq=['3','2','1','KJØR']){ return new Promise(async resolve => { timCount.style.display='flex'; for(const s of seq){ timCountN.textContent=s; await new Promise(r=>setTimeout(r,1000)); } timCount.style.display='none'; resolve(); }); }
+  function timUpdate(){ tim.roundEl.textContent=String(tim.round); tim.scoreEl.textContent=String(tim.score); tim.streakEl.textContent=String(tim.streak); }
+  function timClickOff(){ tim.clicked=false; } function timClickOn(){ tim.clicked=true; }
+  function timDiff(score){ let w=70,v=150; if(score>=10){w=56;v=170;} if(score>=20){w=46;v=190;} if(score>=30){w=38;v=210;} if(score>=50){w=32;v=230;} if(score>=70){w=28;v=250;} if(score>=100){w=24;v=270;} return {w,v}; }
+  function timDrawIdle(){ const c=tim.ctx; if(!c) return; const w=tim.cv.width,h=tim.cv.height,cx=w/2,cy=h/2; c.clearRect(0,0,w,h); c.fillStyle='#0f1434'; c.fillRect(0,0,w,h); c.strokeStyle='#66e3ff'; c.lineWidth=10; c.beginPath(); c.arc(cx,cy,120,0,Math.PI*2); c.stroke(); c.fillStyle='#9aa3b2'; c.font='bold 22px system-ui, sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText('Trykk START', cx, cy); }
+  function timDraw(r,r1,r2){ const c=tim.ctx; if(!c) return; const w=tim.cv.width,h=tim.cv.height,cx=w/2,cy=h/2; c.clearRect(0,0,w,h); c.fillStyle='#0f1434'; c.fillRect(0,0,w,h); c.fillStyle='rgba(114,255,156,0.25)'; c.beginPath(); c.arc(cx,cy,r2,0,Math.PI*2); c.arc(cx,cy,r1,0,Math.PI*2,true); c.closePath(); c.fill(); c.strokeStyle='rgba(114,255,156,0.9)'; c.lineWidth=2; c.beginPath(); c.arc(cx,cy,r1,0,Math.PI*2); c.stroke(); c.beginPath(); c.arc(cx,cy,r2,0,Math.PI*2); c.stroke(); c.strokeStyle='#66e3ff'; c.lineWidth=10; c.beginPath(); c.arc(cx,cy,r,0,Math.PI*2); c.stroke(); }
+  function timFinish(){ tim.running=false; if(tim.score>tim.best){ tim.best=tim.score; localStorage.setItem('timing_best', String(tim.best)); } tim.bestEl.textContent=String(tim.best||'–'); alert('Game over! Poeng: '+tim.score); }
+  function timPlay(){ timClickOff(); const d=timDiff(tim.score); tim.zoneWidth=d.w; tim.speed=d.v; const cx=tim.cv.width/2, cy=tim.cv.height/2; const maxR=Math.min(cx,cy)-20, minR=20; const center=Math.random()*(maxR-minR-tim.zoneWidth*1.4)+(minR+tim.zoneWidth*0.7); const r1=center-tim.zoneWidth/2, r2=center+tim.zoneWidth/2; let r=maxR; tim._r1=r1; tim._r2=r2; tim._r=r; const start=performance.now(); tim.startTs=start; function frame(now){ if(!tim.running) return; const dt=(now-start)/1000; r=Math.max(minR, maxR - tim.speed*dt); tim._r=r; timDraw(r,r1,r2); if(r<=minR || tim.clicked){ if(!tim.clicked) timFinish(); else setTimeout(timNext,250); return; } requestAnimationFrame(frame); } requestAnimationFrame(frame); }
+  function timScore(){ const r=tim._r, r1=tim._r1, r2=tim._r2; if(r>=r1 && r<=r2){ const mid=(r1+r2)/2; const perfect=Math.abs(r-mid) <= (r2-r1)*0.15; const base=perfect?3:1; tim.streak++; const bonus=(tim.streak%5===0)?1:0; tim.score+=base+bonus; tim.round++; timUpdate(); } else { timFinish(); } timClickOn(); }
+  function timNext(){ if(!tim.running) return; timPlay(); }
+  function timTap(){ if(!tim.running || tim.clicked) return; const now=performance.now(); if(now - tim.startTs < tim.minRT) return; timScore(); }
+  tim.cv.addEventListener('click', ()=>{ if(!qs('#screen-timing').classList.contains('active')) return; timTap(); });
+  tim.cv.addEventListener('touchstart',(e)=>{ if(!qs('#screen-timing').classList.contains('active')) return; e.preventDefault(); timTap(); }, {passive:false});
+  window.addEventListener('keydown',(e)=>{ if(!qs('#screen-timing').classList.contains('active')) return; if(e.key===' '){ e.preventDefault(); timTap(); } }, {passive:false});
+  tim.start.addEventListener('click', async ()=>{ if(tim.running) return; tim.running=true; tim.round=0; tim.score=0; tim.streak=0; timUpdate(); await timingCountdown(); timNext(); });
+  tim.reset.addEventListener('click', ()=>{ tim.running=false; tim.round=0; tim.score=0; tim.streak=0; timUpdate(); timDrawIdle(); });
+  tim.resetHS.addEventListener('click', ()=>{ const p=prompt('Lærer-PIN?'); if(p===window.ARCADE_PIN){ localStorage.removeItem('timing_best'); tim.best=0; tim.bestEl.textContent='–'; alert('Highscore nullstilt.'); } else if(p!==null){ alert('Feil PIN'); } });
+  timDrawIdle();
+})();</script>
+
+</body>
